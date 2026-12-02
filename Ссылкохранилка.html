@@ -216,6 +216,31 @@ h4{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.6px;co
 .menu-sep{height:1px;background:var(--line);margin:6px 4px}
 .menu-item .add-av{background:transparent;border:1px dashed var(--line);color:var(--muted);font-weight:600}
 
+/* ---------- вложения ---------- */
+.attach{
+  flex:0 0 auto;width:42px;height:42px;border-radius:12px;border:1px solid var(--line);
+  background:var(--bg3);font-size:17px;display:grid;place-items:center;
+}
+.attach:hover{border-color:var(--accent)}
+.pending{display:flex;align-items:center;gap:8px;margin-bottom:8px;padding:6px 10px;
+  border-radius:10px;background:var(--bg3);border:1px solid var(--line);font-size:13px}
+.pending[hidden]{display:none}
+.pending .p-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:62%}
+.pending .p-size{color:var(--muted);font-size:12px;flex:0 0 auto}
+.pending .p-x{margin-left:auto;color:var(--muted);font-size:14px;padding:2px 4px}
+.pending .p-x:hover{color:var(--danger)}
+
+.filecard{display:flex;gap:9px;align-items:center;margin-top:7px;padding:8px 10px;
+  border-radius:10px;background:rgba(127,127,127,.10);border:1px solid var(--line);cursor:pointer}
+.filecard:hover{border-color:var(--accent)}
+.filecard.busy{opacity:.7}
+.filecard.err{border-color:rgba(248,81,73,.55)}
+.f-ico{font-size:18px;line-height:1;flex:0 0 auto}
+.f-body{min-width:0;display:flex;flex-direction:column}
+.f-name{font-size:13.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.f-sub{font-size:11.5px;color:var(--muted);margin-top:1px}
+.filecard.err .f-sub{color:var(--danger)}
+
 #toast{
   position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);
   background:var(--bg3);border:1px solid var(--line);color:var(--text);
@@ -257,14 +282,24 @@ h4{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.6px;co
   <main id="list"></main>
 
   <footer>
+    <div class="pending" id="pending" hidden>
+      <span class="p-icon">&#128206;</span>
+      <span class="p-name" id="pendingName"></span>
+      <span class="p-size" id="pendingSize"></span>
+      <button class="p-x" id="pendingClear" title="Убрать файл">&#10005;</button>
+    </div>
     <div class="composer">
-      <textarea id="input" rows="1" placeholder="Вставьте ссылку или заметку и нажмите Enter…"></textarea>
+      <button class="attach" id="attachBtn" title="Прикрепить файл: txt, Word, PDF, картинка">&#128206;</button>
+      <input type="file" id="fileInput"
+             accept=".txt,.md,.doc,.docx,.rtf,.odt,.pdf,.csv,.json,.png,.jpg,.jpeg,.gif,.webp" hidden />
+      <textarea id="input" rows="1" placeholder="Вставьте ссылку, заметку или прикрепите файл…"></textarea>
       <button class="send" id="sendBtn">Сохранить</button>
     </div>
     <div class="hint">
       <span><span class="kbd">Enter</span> — сохранить</span>
       <span><span class="kbd">Shift</span>+<span class="kbd">Enter</span> — новая строка</span>
       <span><span class="kbd">#тег</span> — разложить по тегам</span>
+      <span><span class="kbd">📎</span> — файл до 2 МБ</span>
       <span><span class="kbd">/</span> — поиск</span>
     </div>
   </footer>
@@ -370,8 +405,18 @@ h4{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.6px;co
     importFile: document.getElementById("importFile"),
     clearBtn: document.getElementById("clearBtn"),
     stat: document.getElementById("stat"),
-    toast: document.getElementById("toast")
+    toast: document.getElementById("toast"),
+    attachBtn: document.getElementById("attachBtn"),
+    fileInput: document.getElementById("fileInput"),
+    pending: document.getElementById("pending"),
+    pendingName: document.getElementById("pendingName"),
+    pendingSize: document.getElementById("pendingSize"),
+    pendingClear: document.getElementById("pendingClear")
   };
+
+  var MAX_FILE = 2 * 1024 * 1024;
+  var pendingFile = null;
+  var pendingUploads = {};
 
   var syncState = "idle"; // idle | busy | ok | err
   var syncTimer = null;
@@ -518,8 +563,37 @@ h4{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.6px;co
     return new Date(ts).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
   }
 
-  function fmtDay(ts) {
-    var d = new Date(ts), now = new Date();
+  function extOf(name) {
+    var m = String(name || "").match(/\.([a-z0-9]{1,8})$/i);
+    return m ? "." + m[1].toLowerCase() : ".bin";
+  }
+
+  function fmtSize(n) {
+    if (n === undefined || n === null) return "";
+    if (n < 1024) return n + " Б";
+    if (n < 1024 * 1024) return Math.round(n / 1024) + " КБ";
+    return (n / 1024 / 1024).toFixed(1).replace(".", ",") + " МБ";
+  }
+
+  function fileIcon(name) {
+    var e = extOf(name);
+    if (e === ".txt" || e === ".md" || e === ".csv" || e === ".json") return "\uD83D\uDCC4";
+    if (e === ".doc" || e === ".docx" || e === ".rtf" || e === ".odt") return "\uD83D\uDCD8";
+    if (e === ".pdf") return "\uD83D\uDCD5";
+    if (e === ".png" || e === ".jpg" || e === ".jpeg" || e === ".gif" || e === ".webp") return "\uD83D\uDDBC";
+    return "\uD83D\uDCCE";
+  }
+
+  function readFileB64(file) {
+    return new Promise(function (resolve, reject) {
+      var fr = new FileReader();
+      fr.onload = function () { resolve(String(fr.result).split(",")[1] || ""); };
+      fr.onerror = function () { reject(new Error("не удалось прочитать файл")); };
+      fr.readAsDataURL(file);
+    });
+  }
+
+  function fmtDay(ts) {    var d = new Date(ts), now = new Date();
     var a = new Date(d.getFullYear(), d.getMonth(), d.getDate());
     var b = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     var diff = Math.round((b - a) / 86400000);
@@ -828,7 +902,8 @@ h4{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.6px;co
       if (ui.filter === "read" && !it.read) continue;
       if (ui.tag && (it.tags || []).indexOf(ui.tag) === -1) continue;
       if (q) {
-        var hay = ((it.text || "") + " " + (it.title || "") + " " + (it.url || "") + " " + (it.tags || []).join(" ")).toLowerCase();
+        var hay = ((it.text || "") + " " + (it.title || "") + " " + (it.url || "") + " " +
+                   (it.file ? it.file.name : "") + " " + (it.tags || []).join(" ")).toLowerCase();
         if (hay.indexOf(q) === -1) continue;
       }
       list.push(it);
@@ -1005,6 +1080,34 @@ h4{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.6px;co
       b.appendChild(a);
     }
 
+    if (it.file) {
+      var fc = document.createElement("div");
+      fc.className = "filecard" + (it.file.error ? " err" : "") + (it.file.uploading ? " busy" : "");
+
+      var fi = document.createElement("span");
+      fi.className = "f-ico";
+      fi.textContent = fileIcon(it.file.name);
+
+      var fb = document.createElement("span");
+      fb.className = "f-body";
+
+      var fn = document.createElement("span");
+      fn.className = "f-name";
+      fn.textContent = it.file.name;
+
+      var fsub = document.createElement("span");
+      fsub.className = "f-sub";
+      fsub.textContent = it.file.uploading ? "загрузка…" :
+        it.file.error ? "не загрузился — нажмите, чтобы повторить" :
+        fmtSize(it.file.size) + " · скачать";
+
+      fb.appendChild(fn);
+      fb.appendChild(fsub);
+      fc.appendChild(fi);
+      fc.appendChild(fb);
+      b.appendChild(fc);
+    }
+
     if (it.tags && it.tags.length) {
       var tg = document.createElement("div");
       tg.className = "tags";
@@ -1108,11 +1211,17 @@ h4{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.6px;co
     return p;
   }
 
-  function addItem(text) {
-    text = text.trim();
-    if (!text) return;
+  function addItem(text, file) {
+    text = (text || "").trim();
     var p = cur();
     if (!p) return;
+
+    var useFile = file || null;
+    if (useFile && !p.repo) {
+      toast("Чтобы прикреплять файлы, настройте хранилище в ⚙");
+      useFile = null;
+    }
+    if (!text && !useFile) return;
 
     var url = extractUrl(text);
     var tags = extractTags(text);
@@ -1133,10 +1242,35 @@ h4{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.6px;co
       deleted: false
     };
 
+    if (useFile) {
+      it.file = {
+        name: useFile.name,
+        size: useFile.size,
+        type: useFile.type || "",
+        path: "",
+        sha: "",
+        uploading: true,
+        error: false
+      };
+    }
+
     p.items[it.id] = it;
     persist();
     render();
     queueSync();
+
+    if (useFile) {
+      var pid0 = p.id;
+      readFileB64(useFile).then(function (b64) {
+        pendingUploads[it.id] = { b64: b64 };
+        uploadAttachment(it.id, pid0);
+      }).catch(function () {
+        var prof = db.profiles[pid0];
+        var c = prof && prof.items[it.id];
+        if (c && c.file) { c.file.uploading = false; c.file.error = true; persist(); render(); }
+        toast("Не удалось прочитать файл");
+      });
+    }
 
     if (it.titleLoading) {
       var pid = p.id;
@@ -1152,6 +1286,80 @@ h4{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.6px;co
         queueSync();
       });
     }
+  }
+
+  function uploadAttachment(id, pid) {
+    pid = pid || db.active;
+    var p = db.profiles[pid];
+    var it = p && p.items[id];
+    var job = pendingUploads[id];
+    if (!it || !it.file || !job) return;
+
+    it.file.path = "attach/" + id + extOf(it.file.name);
+    it.file.uploading = true;
+    it.file.error = false;
+    persist();
+    if (db.active === pid) render();
+
+    api(p, "/repos/" + p.repo + "/contents/" + it.file.path, {
+      method: "PUT",
+      body: { message: "attach: " + it.file.name, content: job.b64 }
+    }).then(function (r) {
+      var pr = db.profiles[pid];
+      var cur2 = pr && pr.items[id];
+      if (!cur2 || !cur2.file) return;
+      cur2.file.sha = (r && r.content && r.content.sha) || "";
+      cur2.file.uploading = false;
+      cur2.file.error = false;
+      cur2.updatedAt = Date.now();
+      delete pendingUploads[id];
+      persist();
+      if (db.active === pid) render();
+      queueSync();
+    }).catch(function (e) {
+      var pr = db.profiles[pid];
+      var cur2 = pr && pr.items[id];
+      if (cur2 && cur2.file) {
+        cur2.file.uploading = false;
+        cur2.file.error = true;
+        persist();
+        if (db.active === pid) render();
+      }
+      toast("Файл не загрузился: " + e.message);
+    });
+  }
+
+  function downloadAttachment(it) {
+    var p = cur();
+    if (!p || !it.file) return;
+    if (it.file.uploading) { toast("Файл ещё загружается"); return; }
+    if (!it.file.sha) {
+      toast(pendingUploads[it.id] ? "Повторяю загрузку…" : "Файл не загружен — прикрепите заново");
+      if (pendingUploads[it.id]) uploadAttachment(it.id);
+      return;
+    }
+
+    api(p, "/repos/" + p.repo + "/git/blobs/" + it.file.sha).then(function (r) {
+      var bin = atob(String(r.content || "").replace(/\s+/g, ""));
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var blob = new Blob([bytes], { type: it.file.type || "application/octet-stream" });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url;
+      a.download = it.file.name;
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+    }).catch(function (e) {
+      toast("Не удалось скачать: " + e.message);
+    });
+  }
+
+  function clearPending() {
+    pendingFile = null;
+    el.pending.hidden = true;
+    el.pendingName.textContent = "";
+    el.pendingSize.textContent = "";
   }
 
   function fetchTitle(url, attempt) {
@@ -1188,10 +1396,33 @@ h4{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.6px;co
   /* ---------------- события ---------------- */
 
   el.send.addEventListener("click", function () {
-    addItem(el.input.value);
+    addItem(el.input.value, pendingFile);
+    clearPending();
     el.input.value = "";
     autosize();
     el.input.focus();
+  });
+
+  el.attachBtn.addEventListener("click", function () { el.fileInput.click(); });
+
+  el.fileInput.addEventListener("change", function () {
+    var f = el.fileInput.files && el.fileInput.files[0];
+    el.fileInput.value = "";
+    if (!f) return;
+    if (f.size > MAX_FILE) {
+      toast("Файл больше 2 МБ — такой не прикрепить");
+      return;
+    }
+    pendingFile = f;
+    el.pendingName.textContent = f.name;
+    el.pendingSize.textContent = fmtSize(f.size);
+    el.pending.hidden = false;
+    autosize();
+  });
+
+  el.pendingClear.addEventListener("click", function () {
+    clearPending();
+    autosize();
   });
 
   el.input.addEventListener("keydown", function (e) {
@@ -1209,6 +1440,15 @@ h4{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.6px;co
   el.input.addEventListener("paste", function () { setTimeout(autosize, 0); });
 
   el.list.addEventListener("click", function (e) {
+    var fc = e.target.closest ? e.target.closest(".filecard") : null;
+    if (fc) {
+      var fmsg = fc.closest(".msg");
+      var fid = fmsg && fmsg.dataset.id;
+      var fit = fid ? items()[fid] : null;
+      if (fit && fit.file) downloadAttachment(fit);
+      return;
+    }
+
     var btn = e.target.closest("button.act");
     if (!btn) return;
     var id = btn.closest(".msg").dataset.id;
@@ -1409,6 +1649,19 @@ h4{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.6px;co
   /* ---------------- запуск ---------------- */
 
   load();
+
+  // если приложение закрыли посреди загрузки файла — помечаем такие записи как ошибку
+  Object.keys(db.profiles).forEach(function (pid) {
+    var pr = db.profiles[pid];
+    Object.keys(pr.items || {}).forEach(function (iid) {
+      var it = pr.items[iid];
+      if (it && it.file && it.file.uploading) {
+        it.file.uploading = false;
+        it.file.error = true;
+      }
+    });
+  });
+
   persist();
   applyTheme(set.theme || "dark");
   renderProfile();
