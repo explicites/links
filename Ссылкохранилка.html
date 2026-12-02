@@ -782,12 +782,15 @@ h4{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.6px;co
           if (!target) return true;
 
           var merged = mergeItems(target.items, remote.items);
-          if (remote.exists && sameItems(merged, remote.items)) return true;
+          var needPush = !remote.exists || !sameItems(merged, remote.items);
 
+          // всегда забираем результат слияния к себе — иначе новое устройство
+          // «синхронизируется» и остаётся с пустым списком
           target.items = merged;
           persist();
           if (db.active === pid) render();
 
+          if (!needPush) return true;
           return writeStore(target, merged, remote.sha).then(function () { return true; });
         });
       })
