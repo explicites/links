@@ -1,0 +1,1429 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<meta name="color-scheme" content="dark light" />
+<meta name="description" content="Чат-хранилка для ссылок и заметок с синхронизацией между устройствами" />
+<title>Ссылкохранилка</title>
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+<link rel="apple-touch-icon" href="apple-touch-icon.png" />
+<link rel="manifest" href="manifest.webmanifest" />
+<meta name="theme-color" content="#0d1117" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Ссылки" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<style>
+:root{
+  --bg:#0d1117; --bg2:#161b22; --bg3:#1c2330; --line:#232b36;
+  --text:#e6edf3; --muted:#8b98a5; --accent:#4c9aff; --accent2:#1f6feb;
+  --bubble:#182231; --bubble-line:#25344a; --danger:#f85149; --ok:#3fb950;
+  --radius:14px;
+}
+html[data-theme="light"]{
+  --bg:#f2f4f7; --bg2:#ffffff; --bg3:#eef1f5; --line:#dfe4ea;
+  --text:#1b2229; --muted:#66717d; --accent:#2b6cb0; --accent2:#2b6cb0;
+  --bubble:#e8f0fb; --bubble-line:#cfdff5; --danger:#c62828; --ok:#2e7d32;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;background:var(--bg);color:var(--text);
+  font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;overflow:hidden;
+}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input,textarea{font:inherit;color:inherit}
+a{color:var(--accent)}
+
+#app{display:flex;flex-direction:column;height:100dvh;max-width:900px;margin:0 auto;border-left:1px solid var(--line);border-right:1px solid var(--line);background:var(--bg)}
+
+/* ---------- header ---------- */
+header{
+  flex:0 0 auto;background:var(--bg2);border-bottom:1px solid var(--line);
+  padding:10px 12px 0;
+  padding:calc(10px + env(safe-area-inset-top, 0px)) 12px 0;
+  position:relative;z-index:2;
+}
+.top{display:flex;align-items:center;gap:10px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:600;letter-spacing:.2px;white-space:nowrap}
+.brand .dot{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}
+.search{flex:1;min-width:0;position:relative}
+.search input{
+  width:100%;padding:8px 12px 8px 32px;border-radius:10px;border:1px solid var(--line);
+  background:var(--bg3);outline:none;font-size:14px;
+}
+.search input:focus{border-color:var(--accent)}
+.search .ico{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:13px;pointer-events:none}
+.iconbtn{
+  width:34px;height:34px;border-radius:10px;display:grid;place-items:center;
+  border:1px solid var(--line);background:var(--bg3);font-size:15px;flex:0 0 auto;
+}
+.iconbtn:hover{border-color:var(--accent)}
+.iconbtn.on{border-color:var(--ok);color:var(--ok)}
+
+.filters{display:flex;gap:6px;padding:9px 0;overflow-x:auto;scrollbar-width:none}
+.filters::-webkit-scrollbar{display:none}
+.chip{
+  padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:transparent;
+  font-size:13px;color:var(--muted);white-space:nowrap;
+}
+.chip:hover{border-color:var(--accent);color:var(--text)}
+.chip.active{background:var(--accent2);border-color:var(--accent2);color:#fff}
+.chip .n{opacity:.75;margin-left:4px;font-size:12px}
+
+/* ---------- list ---------- */
+main{flex:1 1 auto;overflow-y:auto;padding:16px 12px 8px;scroll-behavior:smooth}
+main::-webkit-scrollbar{width:9px}
+main::-webkit-scrollbar-thumb{background:var(--line);border-radius:9px}
+
+.day{display:flex;justify-content:center;margin:14px 0 10px}
+.day span{
+  font-size:12px;color:var(--muted);background:var(--bg2);
+  border:1px solid var(--line);padding:3px 10px;border-radius:999px;
+}
+
+.msg{display:flex;justify-content:flex-end;margin:8px 0}
+.bubble{
+  max-width:min(640px,92%);background:var(--bubble);border:1px solid var(--bubble-line);
+  border-radius:var(--radius);border-bottom-right-radius:5px;padding:9px 12px 7px;
+  position:relative;transition:opacity .15s;
+}
+.msg.read .bubble{opacity:.62}
+.msg.read .bubble:hover{opacity:1}
+.msg.arch .bubble{border-style:dashed}
+.txt{white-space:pre-wrap;word-break:break-word;margin-bottom:2px}
+.txt a{word-break:break-all}
+
+.preview{
+  display:flex;gap:9px;align-items:flex-start;margin-top:7px;padding:8px 9px;
+  border-radius:10px;background:rgba(127,127,127,.10);border:1px solid var(--line);
+  text-decoration:none;color:var(--text);
+}
+.preview:hover{border-color:var(--accent)}
+.fav{
+  flex:0 0 auto;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;
+  font-weight:700;font-size:14px;color:#fff;text-transform:uppercase;
+}
+.pv-body{min-width:0;flex:1}
+.pv-title{display:block;font-size:13.5px;font-weight:500;line-height:1.3;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.pv-title.loading{color:var(--muted);font-style:italic;font-weight:400}
+.pv-add{
+  display:inline-block;font-size:13px;color:var(--muted);background:transparent;
+  border:1px dashed var(--line);border-radius:8px;padding:2px 8px;margin-bottom:2px;
+  max-width:100%;text-align:left;
+}
+.pv-add:hover{color:var(--accent);border-color:var(--accent)}
+.pv-input{
+  display:block;width:100%;font-size:13.5px;font-weight:500;padding:3px 7px;
+  border-radius:7px;border:1px solid var(--accent);background:var(--bg);
+  color:var(--text);outline:none;margin-bottom:3px;
+}
+.pv-dom{display:block;font-size:12px;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.tag{
+  font-size:12px;padding:2px 8px;border-radius:999px;
+  background:rgba(76,154,255,.14);color:var(--accent);border:1px solid rgba(76,154,255,.28);
+}
+
+.meta{display:flex;align-items:center;gap:2px;margin-top:6px;height:22px}
+.time{font-size:11.5px;color:var(--muted);margin-right:auto}
+.act{
+  width:26px;height:26px;border-radius:7px;display:grid;place-items:center;
+  font-size:13px;opacity:.45;transition:opacity .12s,background .12s;
+}
+.bubble:hover .act{opacity:.85}
+.act:hover{background:rgba(127,127,127,.16);opacity:1}
+.act.read{color:var(--ok)}
+.act.del:hover{color:var(--danger)}
+
+.empty{margin:auto;text-align:center;color:var(--muted);padding:40px 20px;max-width:420px}
+.empty .big{font-size:40px;margin-bottom:12px}
+.empty p{margin:6px 0;font-size:14px}
+.kbd{display:inline-block;padding:1px 6px;border:1px solid var(--line);border-radius:5px;font-size:12px;background:var(--bg3)}
+
+/* ---------- composer ---------- */
+footer{flex:0 0 auto;background:var(--bg2);border-top:1px solid var(--line);
+  padding:10px 12px 12px;
+  padding:10px 12px calc(12px + env(safe-area-inset-bottom, 0px))}
+.composer{display:flex;gap:8px;align-items:flex-end}
+.composer textarea{
+  flex:1;resize:none;min-height:42px;max-height:180px;padding:10px 12px;
+  border-radius:12px;border:1px solid var(--line);background:var(--bg3);outline:none;line-height:1.4;
+}
+.composer textarea:focus{border-color:var(--accent)}
+.send{
+  flex:0 0 auto;height:42px;min-width:88px;padding:0 16px;border-radius:12px;
+  background:var(--accent2);color:#fff;font-weight:600;font-size:14px;
+}
+.send:hover{filter:brightness(1.12)}
+.send:disabled{opacity:.45;cursor:default}
+.hint{font-size:11.5px;color:var(--muted);margin-top:6px;display:flex;gap:10px;flex-wrap:wrap}
+
+/* ---------- dialog ---------- */
+dialog{
+  border:1px solid var(--line);border-radius:16px;background:var(--bg2);color:var(--text);
+  padding:0;width:min(520px,calc(100vw - 32px));max-height:86dvh;
+}
+dialog::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(2px)}
+.dlg-head{display:flex;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line);font-weight:600}
+.dlg-head button{margin-left:auto;color:var(--muted);font-size:18px;line-height:1}
+.dlg-body{padding:14px 16px;overflow-y:auto;max-height:64dvh}
+.field{margin-bottom:14px}
+.field label{display:block;font-size:13px;color:var(--muted);margin-bottom:5px}
+.field input[type=text],.field input[type=password]{
+  width:100%;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:var(--bg3);outline:none;
+}
+.field input:focus{border-color:var(--accent)}
+.field .note{font-size:12px;color:var(--muted);margin-top:5px;line-height:1.4}
+.row{display:flex;align-items:center;gap:9px;margin-bottom:12px;font-size:14px}
+.row input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent2)}
+.btn{
+  padding:9px 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg3);font-size:13.5px;
+}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent2);border-color:var(--accent2);color:#fff}
+.btn.danger{color:var(--danger)}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.status{font-size:12.5px;margin-top:8px;min-height:18px}
+.status.err{color:var(--danger)}
+.status.ok{color:var(--ok)}
+hr{border:0;border-top:1px solid var(--line);margin:16px 0}
+h4{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);font-weight:600}
+
+/* ---------- профили ---------- */
+.prof{display:flex;align-items:center;gap:7px;padding:4px 7px 4px 4px;border-radius:11px;
+  border:1px solid transparent;flex:0 0 auto;max-width:180px}
+.prof:hover{background:var(--bg3);border-color:var(--line)}
+.avatar{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
+  font-size:13px;font-weight:700;color:#fff;flex:0 0 auto;line-height:1}
+.prof-name{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prof .caret{font-size:10px;color:var(--muted);line-height:1}
+@media (max-width:620px){.prof-name,.prof .caret{display:none}}
+
+.menu{position:absolute;top:100%;margin-top:4px;left:12px;z-index:30;min-width:230px;
+  max-width:min(330px,calc(100vw - 24px));background:var(--bg2);border:1px solid var(--line);
+  border-radius:14px;padding:6px;box-shadow:0 14px 36px rgba(0,0,0,.45)}
+.menu[hidden]{display:none}
+.menu-head{font-size:11.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);padding:7px 10px 5px}
+.menu-item{display:flex;align-items:center;gap:9px;width:100%;padding:8px 10px;border-radius:9px;
+  text-align:left;font-size:14px}
+.menu-item:hover{background:var(--bg3)}
+.menu-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.menu-check{color:var(--ok);font-size:13px}
+.menu-sep{height:1px;background:var(--line);margin:6px 4px}
+.menu-item .add-av{background:transparent;border:1px dashed var(--line);color:var(--muted);font-weight:600}
+
+#toast{
+  position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);
+  background:var(--bg3);border:1px solid var(--line);color:var(--text);
+  padding:9px 16px;border-radius:999px;font-size:13px;opacity:0;pointer-events:none;
+  transition:opacity .2s,transform .2s;z-index:50;box-shadow:0 8px 24px rgba(0,0,0,.35);
+}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="top">
+      <button class="prof" id="profBtn" title="Профили" aria-haspopup="menu">
+        <span class="avatar" id="profAvatar">Я</span>
+        <span class="prof-name" id="profNameLabel">Я</span>
+        <span class="caret">&#9662;</span>
+      </button>
+      <div class="search">
+        <span class="ico">&#128269;</span>
+        <input id="q" type="text" placeholder="Поиск по ссылкам, заметкам, тегам" autocomplete="off" />
+      </div>
+      <button class="iconbtn" id="syncBtn" title="Синхронизировать">&#8635;</button>
+      <button class="iconbtn" id="setBtn" title="Настройки">&#9881;</button>
+    </div>
+    <div class="filters" id="filters"></div>
+
+    <div class="menu" id="profMenu" hidden>
+      <div class="menu-head">Профили</div>
+      <div id="profList"></div>
+      <div class="menu-sep"></div>
+      <button class="menu-item" id="newProf">
+        <span class="avatar add-av">+</span>
+        <span class="menu-name">Новый профиль</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="list"></main>
+
+  <footer>
+    <div class="composer">
+      <textarea id="input" rows="1" placeholder="Вставьте ссылку или заметку и нажмите Enter…"></textarea>
+      <button class="send" id="sendBtn">Сохранить</button>
+    </div>
+    <div class="hint">
+      <span><span class="kbd">Enter</span> — сохранить</span>
+      <span><span class="kbd">Shift</span>+<span class="kbd">Enter</span> — новая строка</span>
+      <span><span class="kbd">#тег</span> — разложить по тегам</span>
+      <span><span class="kbd">/</span> — поиск</span>
+    </div>
+  </footer>
+</div>
+
+<dialog id="settings">
+  <div class="dlg-head">Настройки <button id="closeSet" title="Закрыть">&#10005;</button></div>
+  <div class="dlg-body">
+    <h4>Профиль</h4>
+    <div class="field">
+      <label for="profName">Название</label>
+      <input id="profName" type="text" placeholder="Например: Я или Жена" autocomplete="off" />
+      <div class="note">У каждого профиля свой список ссылок и своё хранилище. Переключение — по аватару в шапке.</div>
+    </div>
+    <div class="btns">
+      <button class="btn" id="newProfBtn">Добавить профиль</button>
+      <button class="btn danger" id="delProfBtn">Удалить этот профиль</button>
+    </div>
+
+    <hr />
+    <h4>Синхронизация этого профиля</h4>
+    <div class="field">
+      <label for="token">GitHub-токен (fine-grained, права только на Gists)</label>
+      <input id="token" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false" />
+      <div class="note">Токен хранится только в этом браузере на этом компьютере и никогда не попадает в сам файл ссылок.</div>
+    </div>
+    <div class="field">
+      <label for="repo">Приватное хранилище</label>
+      <input id="repo" type="text" placeholder="владелец/репозиторий — оставьте пустым, создастся сам" autocomplete="off" spellcheck="false" />
+      <div class="note">Данные лежат в приватном репозитории и открываются только по токену. На другом устройстве введите тот же токен и это же хранилище. Оставьте пустым — репозиторий создастся сам.</div>
+    </div>
+    <div class="btns">
+      <button class="btn primary" id="saveSet">Сохранить</button>
+      <button class="btn" id="testSet">Проверить связь</button>
+    </div>
+    <div class="status" id="setStatus"></div>
+
+    <hr />
+    <h4>Вид</h4>
+    <div class="row"><input type="checkbox" id="autoTitle" /><label for="autoTitle">Подтягивать заголовки страниц</label></div>
+    <div class="row"><input type="checkbox" id="lightTheme" /><label for="lightTheme">Светлая тема</label></div>
+    <div class="note" style="font-size:12px;color:var(--muted);margin:-4px 0 10px 25px">
+      Заголовки берутся через сервис microlink.io — для этого адрес ссылки уходит наружу. Отключите, если это нежелательно.
+    </div>
+
+    <hr />
+    <h4>Резервная копия профиля</h4>
+    <div class="btns">
+      <button class="btn" id="exportBtn">Скачать .json</button>
+      <button class="btn" id="importBtn">Загрузить .json</button>
+      <input type="file" id="importFile" accept="application/json" hidden />
+      <button class="btn danger" id="clearBtn">Очистить список</button>
+    </div>
+    <div class="note" id="stat" style="margin-top:10px;font-size:12px;color:var(--muted)"></div>
+  </div>
+</dialog>
+
+<div id="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  var K_STATE = "linkkeeper.state.v2";
+  var K_SET = "linkkeeper.settings.v2";
+  var K_DATA_OLD = "linkkeeper.data.v1";
+  var K_CFG_OLD = "linkkeeper.cfg.v1";
+  var DATA_FILE = "linkkeeper.json";
+
+  // db.profiles[id] = { id, name, token, repo, items: {} }
+  var db = { v: 2, active: null, profiles: {} };
+  var set = { autoTitle: true, theme: "dark" };
+  var ui = { filter: "all", tag: null, q: "" };
+
+  var el = {
+    list: document.getElementById("list"),
+    input: document.getElementById("input"),
+    send: document.getElementById("sendBtn"),
+    q: document.getElementById("q"),
+    filters: document.getElementById("filters"),
+    syncBtn: document.getElementById("syncBtn"),
+    setBtn: document.getElementById("setBtn"),
+    profBtn: document.getElementById("profBtn"),
+    profAvatar: document.getElementById("profAvatar"),
+    profNameLabel: document.getElementById("profNameLabel"),
+    profMenu: document.getElementById("profMenu"),
+    profList: document.getElementById("profList"),
+    newProf: document.getElementById("newProf"),
+    dlg: document.getElementById("settings"),
+    closeSet: document.getElementById("closeSet"),
+    profName: document.getElementById("profName"),
+    newProfBtn: document.getElementById("newProfBtn"),
+    delProfBtn: document.getElementById("delProfBtn"),
+    token: document.getElementById("token"),
+    repo: document.getElementById("repo"),
+    saveSet: document.getElementById("saveSet"),
+    testSet: document.getElementById("testSet"),
+    setStatus: document.getElementById("setStatus"),
+    autoTitle: document.getElementById("autoTitle"),
+    lightTheme: document.getElementById("lightTheme"),
+    exportBtn: document.getElementById("exportBtn"),
+    importBtn: document.getElementById("importBtn"),
+    importFile: document.getElementById("importFile"),
+    clearBtn: document.getElementById("clearBtn"),
+    stat: document.getElementById("stat"),
+    toast: document.getElementById("toast")
+  };
+
+  var syncState = "idle"; // idle | busy | ok | err
+  var syncTimer = null;
+
+  /* ---------------- utils ---------------- */
+
+  function uid() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+
+  function toast(msg) {
+    el.toast.textContent = msg;
+    el.toast.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.toast.classList.remove("show"); }, 2000);
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function applyTheme(t) {
+    document.documentElement.dataset.theme = t;
+    var m = document.querySelector ? document.querySelector('meta[name="theme-color"]') : null;
+    if (m) m.setAttribute("content", t === "light" ? "#f2f4f7" : "#0d1117");
+  }
+
+  function hostOf(url) {
+    try { return new URL(url).hostname.replace(/^www\./, ""); } catch (e) { return ""; }
+  }
+
+  function hue(str) {
+    var h = 0, s = String(str || "");
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
+    return h;
+  }
+
+  function avatarChar(name) {
+    var s = String(name || "").trim();
+    if (!s) return "?";
+    var ch = Array.from(s)[0];
+    return ch.toUpperCase();
+  }
+
+  function normUrl(raw) {
+    var u = raw.trim().replace(/[.,;:!?)\]]+$/, "");
+    if (!/^https?:\/\//i.test(u)) {
+      if (/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(u)) u = "https://" + u;
+      else return null;
+    }
+    try { return new URL(u).href; } catch (e) { return null; }
+  }
+
+  function extractUrl(text) {
+    var m = text.match(/https?:\/\/[^\s<>"']+/i);
+    if (m) return normUrl(m[0]);
+    var bare = text.match(/(^|\s)([\w-]+(?:\.[\w-]+)+\/[^\s<>"']*)/);
+    if (bare) return normUrl(bare[2]);
+    var bare2 = text.match(/(^|\s)([\w-]+\.(?:ru|com|org|net|io|dev|me|co|info|su|рф|ai|app|tech|blog|news|site|online|store|xyz)(?:\/\S*)?)/i);
+    if (bare2) return normUrl(bare2[2]);
+    return null;
+  }
+
+  function extractTags(text) {
+    var out = [], seen = {}, re = /(?:^|\s)#([\p{L}\p{N}_-]+)/gu, m;
+    while ((m = re.exec(text))) {
+      var t = m[1].toLowerCase();
+      if (!seen[t]) { seen[t] = 1; out.push(t); }
+    }
+    return out;
+  }
+
+  function findPvBody(root) {
+    if (!root) return null;
+    var stack = [root];
+    while (stack.length) {
+      var n = stack.pop();
+      if (!n || !n.children) continue;
+      var kids = Array.prototype.slice.call(n.children);
+      for (var i = 0; i < kids.length; i++) {
+        var k = kids[i];
+        if (k && k.classList && k.classList.contains("pv-body")) return k;
+        stack.push(k);
+      }
+    }
+    return null;
+  }
+
+  function startTitleEdit(bodyEl, it) {
+    if (!bodyEl || !it || !bodyEl.children) return;
+    var titleEl = bodyEl.children[0];
+    if (!titleEl) return;
+
+    var input = document.createElement("input");
+    input.type = "text";
+    input.className = "pv-input";
+    input.value = it.title || "";
+    input.placeholder = "Название для этой ссылки";
+    bodyEl.replaceChild(input, titleEl);
+
+    if (input.focus) input.focus();
+    if (input.select) input.select();
+    input.addEventListener("click", function (e) { if (e.stopPropagation) e.stopPropagation(); });
+
+    var finished = false;
+    function finish(save) {
+      if (finished) return;
+      finished = true;
+      var v = String(input.value || "").trim().slice(0, 200);
+      if (!save || v === (it.title || "")) { render(); return; }
+      updateItem(it.id, { title: v, titleManual: !!v, titleLoading: false });
+      if (!v && it.url && set.autoTitle) refetchTitle(it.id, it.url);
+    }
+
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { if (e.preventDefault) e.preventDefault(); finish(true); }
+      else if (e.key === "Escape") { if (e.preventDefault) e.preventDefault(); finish(false); }
+    });
+    input.addEventListener("blur", function () { finish(true); });
+  }
+
+  function refetchTitle(id, url) {
+    var pid = db.active;
+    var prof = db.profiles[pid];
+    if (!prof || !prof.items[id]) return;
+    prof.items[id].titleLoading = true;
+    render();
+    fetchTitle(url).then(function (t) {
+      var p2 = db.profiles[pid];
+      var c = p2 && p2.items[id];
+      if (!c) return;
+      if (t && !c.titleManual) c.title = t;
+      c.titleLoading = false;
+      c.updatedAt = Date.now();
+      persist();
+      if (db.active === pid) render();
+      queueSync();
+    });
+  }
+
+  function fmtTime(ts) {
+    return new Date(ts).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function fmtDay(ts) {
+    var d = new Date(ts), now = new Date();
+    var a = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    var b = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    var diff = Math.round((b - a) / 86400000);
+    if (diff === 0) return "Сегодня";
+    if (diff === 1) return "Вчера";
+    if (diff < 7) return d.toLocaleDateString("ru-RU", { weekday: "long" });
+    return d.toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+  }
+
+  /* ---------------- профили ---------------- */
+
+  function cur() {
+    return db.profiles[db.active];
+  }
+
+  function items() {
+    var p = cur();
+    return p ? p.items : {};
+  }
+
+  function newProfile(name, token) {
+    return { id: uid(), name: name || "Профиль", token: token || "", repo: "", items: {} };
+  }
+
+  function nextProfileName() {
+    var n = Object.keys(db.profiles).length + 1;
+    var name = "Профиль " + n, i = n;
+    while (Object.keys(db.profiles).some(function (id) { return db.profiles[id].name === name; })) {
+      i++;
+      name = "Профиль " + i;
+    }
+    return name;
+  }
+
+  function ensureState() {
+    if (!db.profiles || typeof db.profiles !== "object") db.profiles = {};
+    var ids = Object.keys(db.profiles);
+    if (!ids.length) {
+      var p = newProfile("Я", "");
+      db.profiles[p.id] = p;
+      db.active = p.id;
+    } else if (!db.profiles[db.active]) {
+      db.active = ids[0];
+    }
+    Object.keys(db.profiles).forEach(function (id) {
+      var pr = db.profiles[id];
+      if (!pr.id) pr.id = id;
+      if (!pr.items || typeof pr.items !== "object") pr.items = {};
+      if (typeof pr.token !== "string") pr.token = "";
+      if (typeof pr.repo !== "string") pr.repo = "";
+      if (!pr.name) pr.name = "Профиль";
+    });
+  }
+
+  /* ---------------- storage ---------------- */
+
+  function load() {
+    var raw = null;
+    try { raw = localStorage.getItem(K_STATE); } catch (e) {}
+
+    if (raw) {
+      try {
+        var d = JSON.parse(raw);
+        if (d && d.profiles) db = d;
+      } catch (e) { console.warn("load state", e); }
+    }
+
+    // миграция с односписочной версии
+    if (!db.profiles || !Object.keys(db.profiles).length) {
+      var oldData = null, oldCfg = null;
+      try { var a = localStorage.getItem(K_DATA_OLD); if (a) oldData = JSON.parse(a); } catch (e) {}
+      try { var b = localStorage.getItem(K_CFG_OLD); if (b) oldCfg = JSON.parse(b); } catch (e) {}
+      if (oldData || oldCfg) {
+        db = { v: 2, active: null, profiles: {} };
+        var p = newProfile("Я", (oldCfg && oldCfg.token) || "");
+        p.repo = "";
+        if (oldData && oldData.items) p.items = oldData.items;
+        db.profiles[p.id] = p;
+        db.active = p.id;
+        if (oldCfg && oldCfg.autoTitle !== undefined) set.autoTitle = !!oldCfg.autoTitle;
+        if (oldCfg && oldCfg.theme) set.theme = oldCfg.theme;
+      }
+    }
+
+    try {
+      var s = localStorage.getItem(K_SET);
+      if (s) {
+        var o = JSON.parse(s);
+        if (o && o.autoTitle !== undefined) set.autoTitle = !!o.autoTitle;
+        if (o && o.theme) set.theme = o.theme;
+      }
+    } catch (e) { console.warn("load settings", e); }
+
+    ensureState();
+  }
+
+  function persist() {
+    try {
+      localStorage.setItem(K_STATE, JSON.stringify({ v: 2, active: db.active, profiles: db.profiles }));
+    } catch (e) { console.error("persist", e); }
+  }
+
+  function persistSet() {
+    try { localStorage.setItem(K_SET, JSON.stringify(set)); } catch (e) { console.error(e); }
+  }
+
+  /* ---------------- sync ---------------- */
+
+  function api(profile, path, opts) {
+    opts = opts || {};
+    return fetch("https://api.github.com" + path, {
+      method: opts.method || "GET",
+      headers: {
+        "Accept": "application/vnd.github+json",
+        "Authorization": "Bearer " + profile.token,
+        "Content-Type": "application/json"
+      },
+      body: opts.body ? JSON.stringify(opts.body) : undefined
+    }).then(function (r) {
+      if (!r.ok) {
+        return r.text().then(function (t) {
+          var msg = "HTTP " + r.status;
+          try { msg = JSON.parse(t).message || msg; } catch (e) {}
+          var err = new Error(msg);
+          err.status = r.status;
+          throw err;
+        });
+      }
+      return r.status === 204 ? null : r.json();
+    });
+  }
+
+  function b64(str) {
+    var bytes = new TextEncoder().encode(str);
+    var bin = "";
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function unb64(s) {
+    var bin = atob(String(s || "").replace(/\s+/g, ""));
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+
+  function storePath(repo) {
+    return "/repos/" + repo + "/contents/" + DATA_FILE;
+  }
+
+  function readStore(profile) {
+    return api(profile, storePath(profile.repo)).then(function (res) {
+      var items = {};
+      if (res && res.content) {
+        try { items = (JSON.parse(unb64(res.content)) || {}).items || {}; } catch (e) {}
+      }
+      return { items: items, sha: (res && res.sha) || null, exists: !!(res && res.sha) };
+    }).catch(function (e) {
+      if (e.status === 404) return { items: {}, sha: null, exists: false };
+      throw e;
+    });
+  }
+
+  function writeStore(profile, items, sha) {
+    var body = {
+      message: "sync " + new Date().toISOString(),
+      content: b64(JSON.stringify({ v: 1, updatedAt: Date.now(), items: items }, null, 1))
+    };
+    if (sha) body.sha = sha;
+    return api(profile, storePath(profile.repo), { method: "PUT", body: body });
+  }
+
+  function createStoreRepo(profile) {
+    var base = "linkkeeper-data";
+    function attempt(name, n) {
+      return api(profile, "/user/repos", {
+        method: "POST",
+        body: {
+          name: name,
+          private: true,
+          auto_init: false,
+          description: "Ссылкохранилка — приватное хранилище ссылок"
+        }
+      }).then(function (r) {
+        return r.full_name;
+      }).catch(function (e) {
+        if (e.status === 422 && n < 3) {
+          return attempt(base + "-" + Math.random().toString(36).slice(2, 6), n + 1);
+        }
+        throw new Error("Не удалось создать хранилище: " + e.message);
+      });
+    }
+    return attempt(base, 0);
+  }
+
+  function sameItems(a, b) {
+    var ka = Object.keys(a || {}), kb = Object.keys(b || {});
+    if (ka.length !== kb.length) return false;
+    for (var i = 0; i < ka.length; i++) {
+      var x = a[ka[i]], y = b[ka[i]];
+      if (!y) return false;
+      if ((x.updatedAt || 0) !== (y.updatedAt || 0)) return false;
+      if (!!x.deleted !== !!y.deleted || !!x.read !== !!y.read || !!x.archived !== !!y.archived) return false;
+    }
+    return true;
+  }
+
+  function mergeItems(a, b) {
+    var out = {};
+    [a || {}, b || {}].forEach(function (src) {
+      for (var id in src) {
+        if (!Object.prototype.hasOwnProperty.call(src, id)) continue;
+        var existing = out[id], inc = src[id];
+        if (!existing) { out[id] = inc; continue; }
+        if ((inc.updatedAt || 0) > (existing.updatedAt || 0)) out[id] = inc;
+      }
+    });
+    return out;
+  }
+
+  function setSync(s) {
+    syncState = s;
+    el.syncBtn.classList.toggle("on", s === "ok");
+    el.syncBtn.style.color = s === "err" ? "var(--danger)" : "";
+    el.syncBtn.title =
+      s === "busy" ? "Синхронизация…" :
+      s === "ok" ? "Синхронизировано" :
+      s === "err" ? "Ошибка синхронизации" : "Настроить синхронизацию";
+  }
+
+  function syncNow(manual) {
+    var p = cur();
+    if (!p || !p.token) {
+      if (manual) toast("Сначала настройте синхронизацию для профиля в ⚙");
+      setSync("idle");
+      return Promise.resolve(false);
+    }
+    if (syncState === "busy") return Promise.resolve(false);
+
+    var pid = p.id;
+    setSync("busy");
+
+    return Promise.resolve()
+      .then(function () {
+        var pr = db.profiles[pid];
+        if (!pr) throw new Error("Профиль удалён");
+        if (pr.repo) return null;
+        return createStoreRepo(pr).then(function (fullName) {
+          var later = db.profiles[pid];
+          if (later) { later.repo = fullName; persist(); }
+          if (db.active === pid) renderSettingsStat();
+          return null;
+        });
+      })
+      .then(function () {
+        var pr = db.profiles[pid];
+        if (!pr || !pr.repo) return true;
+        return readStore(pr).then(function (remote) {
+          var target = db.profiles[pid];
+          if (!target) return true;
+
+          var merged = mergeItems(target.items, remote.items);
+          if (remote.exists && sameItems(merged, remote.items)) return true;
+
+          target.items = merged;
+          persist();
+          if (db.active === pid) render();
+
+          return writeStore(target, merged, remote.sha).then(function () { return true; });
+        });
+      })
+      .then(function () {
+        setSync("ok");
+        if (manual) toast("Синхронизировано");
+        return true;
+      })
+      .catch(function (e) {
+        console.warn("sync failed", e);
+        setSync("err");
+        if (manual) toast("Ошибка: " + e.message);
+        return false;
+      });
+  }
+
+  function queueSync() {
+    var p = cur();
+    if (!p || !p.token || !p.repo) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(function () { syncNow(false); }, 2500);
+  }
+
+  /* ---------------- rendering ---------------- */
+
+  function visibleItems() {
+    var src = items();
+    var q = ui.q.trim().toLowerCase();
+    var list = [];
+    for (var id in src) {
+      var it = src[id];
+      if (!it || it.deleted) continue;
+      if (ui.filter !== "archived" && it.archived) continue;
+      if (ui.filter === "unread" && it.read) continue;
+      if (ui.filter === "read" && !it.read) continue;
+      if (ui.tag && (it.tags || []).indexOf(ui.tag) === -1) continue;
+      if (q) {
+        var hay = ((it.text || "") + " " + (it.title || "") + " " + (it.url || "") + " " + (it.tags || []).join(" ")).toLowerCase();
+        if (hay.indexOf(q) === -1) continue;
+      }
+      list.push(it);
+    }
+    list.sort(function (a, b) { return a.createdAt - b.createdAt; });
+    return list;
+  }
+
+  function counts() {
+    var src = items();
+    var c = { all: 0, unread: 0, read: 0, archived: 0 }, tags = {};
+    for (var id in src) {
+      var it = src[id];
+      if (!it || it.deleted) continue;
+      if (it.archived) c.archived++;
+      else {
+        c.all++;
+        if (it.read) c.read++; else c.unread++;
+      }
+      (it.tags || []).forEach(function (t) { tags[t] = (tags[t] || 0) + 1; });
+    }
+    c._tags = tags;
+    return c;
+  }
+
+  function renderFilters() {
+    var c = counts();
+    var defs = [
+      ["all", "Все", c.all],
+      ["unread", "Непрочитанные", c.unread],
+      ["read", "Прочитанные", c.read],
+      ["archived", "Архив", c.archived]
+    ];
+    var html = "";
+    defs.forEach(function (d) {
+      html += '<button class="chip' + (ui.filter === d[0] ? " active" : "") + '" data-f="' + d[0] + '">' +
+        esc(d[1]) + '<span class="n">' + d[2] + "</span></button>";
+    });
+    Object.keys(c._tags).sort(function (a, b) { return c._tags[b] - c._tags[a]; }).slice(0, 12).forEach(function (t) {
+      html += '<button class="chip' + (ui.tag === t ? " active" : "") + '" data-t="' + esc(t) + '">#' + esc(t) + "</button>";
+    });
+    el.filters.innerHTML = html;
+  }
+
+  function linkify(text) {
+    var frag = document.createDocumentFragment();
+    var parts = String(text).split(/(https?:\/\/[^\s<>"']+)/gi);
+    parts.forEach(function (p) {
+      if (!p) return;
+      if (/^https?:\/\//i.test(p)) {
+        var trail = "";
+        var m = p.match(/[.,;:!?)\]]+$/);
+        if (m) { trail = m[0]; p = p.slice(0, -trail.length); }
+        var a = document.createElement("a");
+        a.href = p; a.target = "_blank"; a.rel = "noopener noreferrer";
+        a.textContent = p;
+        frag.appendChild(a);
+        if (trail) frag.appendChild(document.createTextNode(trail));
+      } else {
+        frag.appendChild(document.createTextNode(p));
+      }
+    });
+    return frag;
+  }
+
+  function render() {
+    var atBottom = el.list.scrollHeight - el.list.scrollTop - el.list.clientHeight < 90;
+    var keepTop = el.list.scrollTop;
+    var list = visibleItems();
+    el.list.innerHTML = "";
+
+    if (!list.length) {
+      var empty = document.createElement("div");
+      empty.className = "empty";
+      var c0 = counts();
+      var anyItems = c0.all + c0.archived;
+      empty.innerHTML = anyItems === 0
+        ? '<div class="big">&#128228;</div><p><b>Пока пусто.</b></p><p>Вставьте ссылку в поле снизу и нажмите Enter — она появится здесь как сообщение.</p><p>Можно сразу с тегом: <span class="kbd">https://habr.com #работа</span></p>'
+        : '<div class="big">&#128269;</div><p>Ничего не найдено.</p><p>Попробуйте изменить фильтр или запрос.</p>';
+      el.list.appendChild(empty);
+    } else {
+      var lastDay = "";
+      list.forEach(function (it) {
+        var day = fmtDay(it.createdAt);
+        if (day !== lastDay) {
+          lastDay = day;
+          var d = document.createElement("div");
+          d.className = "day";
+          d.innerHTML = "<span>" + esc(day) + "</span>";
+          el.list.appendChild(d);
+        }
+        el.list.appendChild(bubble(it));
+      });
+    }
+
+    renderFilters();
+
+    if (list.length) {
+      requestAnimationFrame(function () {
+        el.list.scrollTop = atBottom ? el.list.scrollHeight : Math.min(keepTop, el.list.scrollHeight);
+      });
+    }
+  }
+
+  function bubble(it) {
+    var wrap = document.createElement("div");
+    wrap.className = "msg" + (it.read ? " read" : "") + (it.archived ? " arch" : "");
+    wrap.dataset.id = it.id;
+
+    var b = document.createElement("div");
+    b.className = "bubble";
+
+    var host = it.domain || hostOf(it.url || "");
+    var h = hue(host || "x");
+
+    var noteText = it.url
+      ? String(it.text || "").replace(it.url, "").replace(/#[\p{L}\p{N}_-]+/gu, "").replace(/\s+/g, " ").trim()
+      : String(it.text || "");
+    if (noteText) {
+      var txt = document.createElement("div");
+      txt.className = "txt";
+      txt.appendChild(linkify(noteText));
+      b.appendChild(txt);
+    }
+
+    if (it.url) {
+      var a = document.createElement("a");
+      a.className = "preview";
+      a.href = it.url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+
+      var fav = document.createElement("span");
+      fav.className = "fav";
+      fav.style.background = "hsl(" + h + ",52%,42%)";
+      fav.textContent = (host || "?").charAt(0);
+      a.appendChild(fav);
+
+      var body = document.createElement("span");
+      body.className = "pv-body";
+
+      var t;
+      if (it.titleLoading) {
+        t = document.createElement("span");
+        t.className = "pv-title loading";
+        t.textContent = "Загружаю название…";
+      } else if (it.title) {
+        t = document.createElement("span");
+        t.className = "pv-title";
+        t.textContent = it.title;
+        t.title = "Название страницы. Изменить — кнопка с карандашом на карточке";
+      } else {
+        t = document.createElement("button");
+        t.type = "button";
+        t.className = "pv-add";
+        t.textContent = "+ Добавить название";
+        t.title = "Придумать название для этой ссылки";
+        t.addEventListener("click", function (e) {
+          if (e.preventDefault) e.preventDefault();
+          if (e.stopPropagation) e.stopPropagation();
+          startTitleEdit(t.parentNode, it);
+        });
+      }
+      body.appendChild(t);
+
+      var d = document.createElement("span");
+      d.className = "pv-dom";
+      d.textContent = host + (function () {
+        try { var p = new URL(it.url).pathname; return p && p !== "/" ? p : ""; } catch (e) { return ""; }
+      })();
+      body.appendChild(d);
+
+      a.appendChild(body);
+      b.appendChild(a);
+    }
+
+    if (it.tags && it.tags.length) {
+      var tg = document.createElement("div");
+      tg.className = "tags";
+      it.tags.forEach(function (tag) {
+        var s = document.createElement("span");
+        s.className = "tag";
+        s.textContent = "#" + tag;
+        tg.appendChild(s);
+      });
+      b.appendChild(tg);
+    }
+
+    var meta = document.createElement("div");
+    meta.className = "meta";
+
+    var time = document.createElement("span");
+    time.className = "time";
+    time.textContent = fmtTime(it.createdAt);
+    meta.appendChild(time);
+
+    var acts = [
+      ["read", it.read ? "\u21A9" : "\u2713", it.read ? "Пометить непрочитанным" : "Прочитано", it.read ? "read" : ""],
+      it.url ? ["edit", "\u270E", "Переименовать", "edit"] : null,
+      ["arch", "\uD83D\uDDC4", it.archived ? "Вернуть из архива" : "В архив", ""],
+      ["del", "\uD83D\uDDD1", "Удалить", "del"]
+    ].filter(Boolean);
+    acts.forEach(function (a) {
+      var btn = document.createElement("button");
+      btn.className = "act " + a[3];
+      btn.dataset.act = a[0];
+      btn.title = a[2];
+      btn.textContent = a[1];
+      meta.appendChild(btn);
+    });
+
+    b.appendChild(meta);
+    wrap.appendChild(b);
+    return wrap;
+  }
+
+  function renderProfile() {
+    var p = cur();
+    if (!p) return;
+    el.profAvatar.textContent = avatarChar(p.name);
+    el.profAvatar.style.background = "hsl(" + hue(p.name) + ",52%,42%)";
+    el.profNameLabel.textContent = p.name;
+  }
+
+  function renderMenu() {
+    var html = "";
+    Object.keys(db.profiles).forEach(function (id) {
+      var p = db.profiles[id];
+      html += '<button class="menu-item" data-id="' + esc(id) + '"' + (id === db.active ? ' aria-current="true"' : "") + ">" +
+        '<span class="avatar" style="background:hsl(' + hue(p.name) + ',52%,42%)">' + esc(avatarChar(p.name)) + "</span>" +
+        '<span class="menu-name">' + esc(p.name) + "</span>" +
+        (id === db.active ? '<span class="menu-check">&#10003;</span>' : "") +
+        "</button>";
+    });
+    el.profList.innerHTML = html;
+  }
+
+  function renderSettingsStat() {
+    var p = cur();
+    var n = counts();
+    el.stat.textContent = "Профиль «" + p.name + "» · ссылок: " + (n.all + n.archived) + " · архив: " + n.archived +
+      (p.repo ? " · " + p.repo : " · хранилище не задано");
+    el.profName.value = p.name;
+    el.token.value = p.token;
+    el.repo.value = p.repo;
+    el.autoTitle.checked = !!set.autoTitle;
+    el.lightTheme.checked = set.theme === "light";
+  }
+
+  /* ---------------- действия ---------------- */
+
+  function switchProfile(id) {
+    if (!db.profiles[id]) return;
+    clearTimeout(syncTimer);
+    db.active = id;
+    ui.filter = "all"; ui.tag = null; ui.q = "";
+    el.q.value = "";
+    persist();
+    setSync("idle");
+    renderProfile();
+    renderMenu();
+    render();
+    if (el.profName) el.profName.value = db.profiles[id].name;
+
+    var p = db.profiles[id];
+    if (p.token && p.repo) {
+      setTimeout(function () { if (db.active === id) syncNow(false); }, 250);
+    }
+  }
+
+  function addProfile() {
+    var src = cur();
+    var p = newProfile(nextProfileName(), src ? src.token : "");
+    db.profiles[p.id] = p;
+    switchProfile(p.id);
+    renderSettingsStat();
+    return p;
+  }
+
+  function addItem(text) {
+    text = text.trim();
+    if (!text) return;
+    var p = cur();
+    if (!p) return;
+
+    var url = extractUrl(text);
+    var tags = extractTags(text);
+    var host = url ? hostOf(url) : "";
+
+    var it = {
+      id: uid(),
+      text: text,
+      url: url,
+      domain: host,
+      title: "",
+      titleLoading: !!(url && set.autoTitle),
+      tags: tags,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      read: false,
+      archived: false,
+      deleted: false
+    };
+
+    p.items[it.id] = it;
+    persist();
+    render();
+    queueSync();
+
+    if (it.titleLoading) {
+      var pid = p.id;
+      fetchTitle(url).then(function (title) {
+        var prof = db.profiles[pid];
+        var c = prof && prof.items[it.id];
+        if (!c) return;
+        if (title && !c.titleManual) c.title = title;
+        c.titleLoading = false;
+        c.updatedAt = Date.now();
+        persist();
+        if (db.active === pid) render();
+        queueSync();
+      });
+    }
+  }
+
+  function fetchTitle(url, attempt) {
+    attempt = attempt || 1;
+    var ctl = new AbortController();
+    var timer = setTimeout(function () { ctl.abort(); }, 12000);
+    return fetch("https://api.microlink.io/?url=" + encodeURIComponent(url), { signal: ctl.signal })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var d = (j && j.data) || {};
+        var t = (d.title || "").toString().replace(/\s+/g, " ").trim();
+        return t ? t.slice(0, 220) : null;
+      })
+      .catch(function () {
+        if (attempt < 2) {
+          return new Promise(function (res) { setTimeout(res, 1200); })
+            .then(function () { return fetchTitle(url, attempt + 1); });
+        }
+        return null;
+      })
+      .then(function (v) { clearTimeout(timer); return v; });
+  }
+
+  function updateItem(id, patch) {
+    var p = cur();
+    if (!p || !p.items[id]) return;
+    for (var k in patch) p.items[id][k] = patch[k];
+    p.items[id].updatedAt = Date.now();
+    persist();
+    render();
+    queueSync();
+  }
+
+  /* ---------------- события ---------------- */
+
+  el.send.addEventListener("click", function () {
+    addItem(el.input.value);
+    el.input.value = "";
+    autosize();
+    el.input.focus();
+  });
+
+  el.input.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      el.send.click();
+    }
+  });
+
+  function autosize() {
+    el.input.style.height = "auto";
+    el.input.style.height = Math.min(el.input.scrollHeight, 180) + "px";
+  }
+  el.input.addEventListener("input", autosize);
+  el.input.addEventListener("paste", function () { setTimeout(autosize, 0); });
+
+  el.list.addEventListener("click", function (e) {
+    var btn = e.target.closest("button.act");
+    if (!btn) return;
+    var id = btn.closest(".msg").dataset.id;
+    var it = items()[id];
+    if (!it) return;
+    var act = btn.dataset.act;
+    if (act === "read") updateItem(id, { read: !it.read });
+    else if (act === "edit") startTitleEdit(findPvBody(btn.closest(".msg")), it);
+    else if (act === "arch") updateItem(id, { archived: !it.archived });
+    else if (act === "del") {
+      if (confirm("Удалить эту запись?")) updateItem(id, { deleted: true, read: true });
+    }
+  });
+
+  el.filters.addEventListener("click", function (e) {
+    var c = e.target.closest(".chip");
+    if (!c) return;
+    if (c.dataset.f) { ui.filter = c.dataset.f; ui.tag = null; }
+    else if (c.dataset.t) { ui.tag = (ui.tag === c.dataset.t) ? null : c.dataset.t; }
+    render();
+  });
+
+  el.q.addEventListener("input", function () {
+    ui.q = el.q.value;
+    render();
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "/" && document.activeElement !== el.input && document.activeElement !== el.q) {
+      e.preventDefault();
+      el.q.focus();
+    }
+    if (e.key === "Escape") {
+      if (!el.profMenu.hidden) { el.profMenu.hidden = true; return; }
+      if (document.activeElement === el.q) { el.q.value = ""; ui.q = ""; render(); el.q.blur(); }
+    }
+  });
+
+  /* --- меню профилей --- */
+
+  function toggleMenu(show) {
+    var next = show === undefined ? el.profMenu.hidden : show;
+    if (next) renderMenu();
+    el.profMenu.hidden = !next;
+  }
+
+  el.profBtn.addEventListener("click", function (e) {
+    e.stopPropagation && e.stopPropagation();
+    toggleMenu();
+  });
+
+  el.profMenu.addEventListener("click", function (e) {
+    var item = e.target.closest ? e.target.closest(".menu-item") : null;
+    if (!item || !item.dataset.id) return;
+    toggleMenu(false);
+    switchProfile(item.dataset.id);
+  });
+
+  el.newProf.addEventListener("click", function () {
+    toggleMenu(false);
+    addProfile();
+    toast("Профиль создан — задайте имя в настройках");
+    openSettings();
+    if (el.profName.focus) el.profName.focus();
+  });
+
+  document.addEventListener("click", function (e) {
+    if (el.profMenu.hidden) return;
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest("#profBtn") || t.closest("#profMenu")) return;
+    toggleMenu(false);
+  });
+
+  /* --- настройки --- */
+
+  el.syncBtn.addEventListener("click", function () {
+    var p = cur();
+    if (!p.token) { openSettings(); return; }
+    syncNow(true);
+  });
+
+  function openSettings() {
+    renderSettingsStat();
+    el.setStatus.textContent = "";
+    el.setStatus.className = "status";
+    toggleMenu(false);
+    el.dlg.showModal();
+  }
+
+  el.setBtn.addEventListener("click", openSettings);
+  el.closeSet.addEventListener("click", function () { el.dlg.close(); });
+
+  el.newProfBtn.addEventListener("click", function () {
+    var p = addProfile();
+    renderSettingsStat();
+    el.setStatus.textContent = "Создан профиль «" + p.name + "» — переименуйте и настройте ему хранилище.";
+    el.setStatus.className = "status ok";
+    if (el.profName.focus) el.profName.focus();
+  });
+
+  el.delProfBtn.addEventListener("click", function () {
+    var ids = Object.keys(db.profiles);
+    if (ids.length < 2) { toast("Нельзя удалить единственный профиль"); return; }
+    var p = cur();
+    if (!confirm("Удалить профиль «" + p.name + "» со всеми его ссылками на этом устройстве?\nГит на GitHub останется — данные можно вернуть, вставив его ID.")) return;
+    delete db.profiles[p.id];
+    switchProfile(Object.keys(db.profiles)[0]);
+    renderSettingsStat();
+    toast("Профиль удалён");
+  });
+
+  el.saveSet.addEventListener("click", function () {
+    var p = cur();
+    var name = el.profName.value.trim() || "Профиль";
+    if (name !== p.name) {
+      p.name = name;
+      renderProfile();
+    }
+    p.token = el.token.value.trim();
+    p.repo = el.repo.value.trim();
+    set.autoTitle = el.autoTitle.checked;
+    set.theme = el.lightTheme.checked ? "light" : "dark";
+    applyTheme(set.theme);
+    persist();
+    persistSet();
+    renderMenu();
+    renderSettingsStat();
+    el.setStatus.textContent = "Сохранено.";
+    el.setStatus.className = "status ok";
+    if (p.token) syncNow(true);
+  });
+
+  el.testSet.addEventListener("click", function () {
+    var p = cur();
+    p.name = el.profName.value.trim() || p.name;
+    p.token = el.token.value.trim();
+    p.repo = el.repo.value.trim();
+    persist();
+    renderProfile();
+    renderMenu();
+    el.setStatus.textContent = "Проверяю…";
+    el.setStatus.className = "status";
+    syncNow(false).then(function (ok) {
+      el.setStatus.textContent = ok ? "Связь есть, данные синхронизированы." : "Не получилось. Проверьте токен (права Contents) и путь к хранилищу.";
+      el.setStatus.className = "status " + (ok ? "ok" : "err");
+      renderSettingsStat();
+    });
+  });
+
+  el.exportBtn.addEventListener("click", function () {
+    var p = cur();
+    var payload = { v: 2, profile: p.name, exportedAt: new Date().toISOString(), items: p.items };
+    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "linkkeeper-" + new Date().toISOString().slice(0, 10) + ".json";
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    toast("Файл сохранён");
+  });
+
+  el.importBtn.addEventListener("click", function () { el.importFile.click(); });
+
+  el.importFile.addEventListener("change", function () {
+    var f = el.importFile.files && el.importFile.files[0];
+    if (!f) return;
+    var fr = new FileReader();
+    fr.onload = function () {
+      try {
+        var d = JSON.parse(fr.result);
+        if (!d || !d.items) throw new Error("нет поля items");
+        var p = cur();
+        p.items = mergeItems(p.items, d.items);
+        persist();
+        render();
+        renderSettingsStat();
+        queueSync();
+        toast("Импортировано в профиль «" + p.name + "»");
+      } catch (e) {
+        toast("Не удалось прочитать файл: " + e.message);
+      }
+      el.importFile.value = "";
+    };
+    fr.readAsText(f);
+  });
+
+  el.clearBtn.addEventListener("click", function () {
+    var p = cur();
+    if (!confirm("Удалить все записи профиля «" + p.name + "» на этом устройстве? Если синхронизация настроена, они вернутся из хранилища.")) return;
+    p.items = {};
+    persist();
+    render();
+    renderSettingsStat();
+    toast("Очищено");
+  });
+
+  /* ---------------- запуск ---------------- */
+
+  load();
+  persist();
+  applyTheme(set.theme || "dark");
+  renderProfile();
+  renderMenu();
+  render();
+
+  var startProf = cur();
+  if (startProf && startProf.token && startProf.repo) {
+    setTimeout(function () { syncNow(false); }, 600);
+  } else {
+    setSync("idle");
+  }
+
+  setInterval(function () {
+    var p = cur();
+    if (p && p.token && p.repo && document.visibilityState === "visible") syncNow(false);
+  }, 60000);
+})();
+</script>
+</body>
+</html>
